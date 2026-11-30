@@ -28,7 +28,7 @@ internal sealed class AntigravityQuotaClient(AppPaths paths)
             WorkingDirectory = paths.Home
         };
         foreach (var arg in new[] { "--print", "/usage", "--output-format", "json" }) start.ArgumentList.Add(arg);
-        start.Environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "1";
+        start.Environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true";
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(25));
         timeout.Token.ThrowIfCancellationRequested();
@@ -69,7 +69,7 @@ internal sealed class AntigravityQuotaClient(AppPaths paths)
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         // agy emits plan_tier only in console mode. A per-process override leaves the user's settings alone.
         var start = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = paths.Home };
-        start.Environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "1";
+        start.Environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true";
         start.ArgumentList.Add("--settings");
         // agy's Windows command runner cannot reliably round-trip a quoted executable/argument.
         // The encoded script is fixed except for our random pipe name; no user data is executable.
