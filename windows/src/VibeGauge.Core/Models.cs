@@ -72,7 +72,7 @@ public sealed record PlatformStatus(
     ProviderTokenTotals? ReportedTokens = null,
     ProviderMetadata? Metadata = null,
     IReadOnlyList<NamedQuota>? ExtraQuotas = null,
-    string QuotaScope = "", RemoteUsageReport? RemoteUsage = null)
+    string QuotaScope = "", RemoteUsageReport? RemoteUsage = null, IReadOnlyList<BillingMeter>? BillingMeters = null, CpaBillSummary? CpaBill = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public string QuotaHistoryKey => QuotaScope.Length == 0 ? Name : Name + "|" + QuotaScope;

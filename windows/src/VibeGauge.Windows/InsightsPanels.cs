@@ -67,6 +67,27 @@ internal static class InsightUi
         divider.SetResourceReference(Wpf.Border.BackgroundProperty, "BorderBrush");
         panel.Children.Add(divider);
     }
+
+    internal static void BillingProgress(Wpf.Panel panel, IEnumerable<BillingMeter>? meters)
+    {
+        foreach (var meter in meters ?? [])
+        {
+            var row = new Wpf.DockPanel { Margin = new Thickness(0, 2, 0, 3) };
+            var label = Text(meter.Label);
+            var percent = Text("余 " + meter.RemainingText);
+            label.Margin = new Thickness(0, 0, 8, 0);
+            percent.Margin = new Thickness(8, 0, 0, 0);
+            Wpf.DockPanel.SetDock(percent, Wpf.Dock.Right);
+            row.Children.Add(label);
+            row.Children.Add(percent);
+            var bar = new Wpf.ProgressBar { Value = meter.RemainingPercent, VerticalAlignment = VerticalAlignment.Center };
+            bar.SetResourceReference(Wpf.Control.StyleProperty, "CompactProgressStyle");
+            bar.Foreground = QuotaVisuals.BrushForPercent((int)Math.Min(100, meter.UsedPercent));
+            System.Windows.Automation.AutomationProperties.SetName(bar, meter.Label + " " + percent.Text);
+            row.Children.Add(bar);
+            panel.Children.Add(row);
+        }
+    }
 }
 
 public sealed partial class StatisticsPanel : Wpf.UserControl

@@ -16,6 +16,27 @@ public class CpaBillingTests
             Assert.Throws<ArgumentException>(() => CpaBilling.SplitLink(link));
     }
     [Fact]
+    public void MetersUseMatchingSpentAndLimitWithExplicitZeroAndOverage()
+    {
+        using var doc = JsonDocument.Parse("""
+            {"range":"today","summary_range":"selected","summary":{"tokens":100,"requests":3,"cost_usd":55},
+            "quota":{"windows":true,"total_limit_usd":0,"total_spent_usd":9.86,"daily_limit_usd":200,"daily_spent_usd":9.86,
+            "weekly_limit_usd":5,"weekly_spent_usd":6,"monthly_limit_usd":2000,"monthly_spent_usd":0}}
+            """);
+        var meters = CpaBilling.Parse("fixture", doc.RootElement).BillingMeters!;
+        Assert.Collection(meters, day => { Assert.Equal("日额度", day.Label); Assert.Equal(95.07, day.RemainingPercent, 5); },
+            week => { Assert.Equal(120d, week.UsedPercent); Assert.Equal("0%", week.RemainingText); },
+            month => Assert.Equal("100%", month.RemainingText));
+    }
+    [Theory]
+    [InlineData("""{"windows":false,"daily_spent_usd":2,"daily_limit_usd":5}""")]
+    [InlineData("""{"windows":true,"total_spent_usd":1,"daily_limit_usd":50,"weekly_spent_usd":-1,"weekly_limit_usd":50}""")]
+    public void UnknownAndDisabledQuotasDoNotGetMeters(string quota)
+    {
+        using var doc = JsonDocument.Parse("""{"range":"today","summary_range":"selected","summary":{"tokens":1,"requests":1},"quota":""" + quota + "}");
+        Assert.Empty(CpaBilling.Parse("fixture", doc.RootElement).BillingMeters!);
+    }
+    [Fact]
     public void UsesReportedTokenTotalAndLabelsLifetimeFallback()
     {
         using var doc = JsonDocument.Parse("""

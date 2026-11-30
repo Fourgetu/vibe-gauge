@@ -131,17 +131,49 @@ struct CPABillingView: View {
         guard limit > 0 else { return prefix + " · " + L("不限额", "Unlimited") }
         return prefix + " / " + money(limit) + " · " + L("剩余 ", "Left ") + money(max(0, limit - used))
     }
+    @ViewBuilder private func quotaRow(_ key: String, _ report: CPABilling.Report, ring: Bool = false) -> some View {
+        if let used = report.quota[key + "_spent_usd"] {
+            let limit = report.quota[key + "_limit_usd"]
+            Text(quotaText(key, used: used, limit: limit))
+            if let limit, limit > 0, used >= 0 {
+                let spent = min(1, used / limit)
+                let left = 1 - spent
+                let color = Color(hue: 0.33 * (1 - spent * spent), saturation: 0.82, brightness: 0.82)
+                let pct = left.formatted(.percent.precision(.fractionLength(0...2)))
+                if ring {
+                    ZStack {
+                        Circle().stroke(.secondary.opacity(0.24), lineWidth: 6)
+                        if left > 0 {
+                            Circle().trim(from: 0, to: CGFloat(left)).stroke(color, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                        Text(pct).monospacedDigit()
+                    }.frame(width: 68, height: 68).padding(4)
+                } else {
+                    HStack {
+                        ProgressView(value: left).progressViewStyle(.linear).tint(color)
+                        Text(L("余 ", "Left ") + pct).monospacedDigit()
+                    }
+                }
+            }
+        }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("CPA Key Billing").font(.caption.bold())
             if !site.isEmpty { Text(site).font(.caption2).foregroundStyle(.secondary) }
             if let r = report {
                 let scope = r.summary_range == "lifetime" ? L("累计", "Lifetime") : L("今日", "Today")
-                Text("\(scope) · \(r.summary.tokens.formatted()) Token · \(r.summary.requests.formatted()) " + L("次请求", "requests"))
+                Text("\(scope) · \(Fmt.tokens(r.summary.tokens)) Token · \(r.summary.requests.formatted()) " + L("次请求", "requests"))
                 if let cost = r.summary.cost_usd { Text(L("已结算 ", "Settled ") + money(cost)) }
-                ForEach(r.windows ? ["total","daily","weekly","monthly"] : ["total"], id: \.self) { key in
-                    if let used = r.quota[key + "_spent_usd"] {
-                        Text(quotaText(key, used: used, limit: r.quota[key + "_limit_usd"]))
+                ForEach(r.windows ? ["total","daily","weekly"] : ["total"], id: \.self) { key in
+                    quotaRow(key, r)
+                }
+                let periods = r.windows ? ["total","daily","weekly","monthly"] : ["total"]
+                if periods.contains(where: { r.quota[$0 + "_spent_usd"] != nil }) {
+                    DisclosureGroup(L("账单详情", "Billing details")) {
+                        Text(L("剩余额度", "Remaining quota")).font(.caption.bold())
+                        ForEach(periods, id: \.self) { key in quotaRow(key, r, ring: true) }
                     }
                 }
             }

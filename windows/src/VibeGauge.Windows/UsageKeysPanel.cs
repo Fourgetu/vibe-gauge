@@ -104,7 +104,8 @@ public sealed class UsageKeysPanel : Wpf.UserControl
                     result = await client.ProbeAsync(address, key, "连接测试", cancellation.Token);
                 }
                 else result = await Sub2ApiClient.Shared.ProbeAsync(address, key, "连接测试", cancellation.Token);
-                Feedback((result.DataState == ProviderDataState.Available ? "连接成功（尚未保存）\n" : "") + result.Detail,
+                var detail = result.CpaBill?.Detail((DataContext as DashboardViewModel)?.SelectedTokenUnit ?? TokenUnit.Chinese) ?? result.Detail;
+                Feedback((result.DataState == ProviderDataState.Available ? "连接成功（尚未保存）\n" : "") + detail,
                     result.DataState != ProviderDataState.Available);
             }
             catch (ArgumentException e) { Feedback(e.Message, true); }

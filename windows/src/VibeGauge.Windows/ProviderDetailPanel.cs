@@ -37,6 +37,7 @@ public sealed class ProviderDetailPanel : Wpf.UserControl
         var metadata = provider.Metadata ?? new ProviderMetadata([], ProviderDetails.Sources(paths, provider));
 
         var windows = ProviderDetails.Windows(provider).ToArray();
+        if (provider.BillingMeters is { Count: > 0 } meters) Section("剩余额度").Children.Add(BillingRings(meters));
         if (windows.Length > 0) Quotas(provider.Name == AntigravityUsage.SourceName ? "剩余额度 · agy" : "额度窗口", windows, now, provider.Name == AntigravityUsage.SourceName);
         if (provider.ExtraQuotas is { Count: > 0 } extra)
         {
@@ -73,7 +74,7 @@ public sealed class ProviderDetailPanel : Wpf.UserControl
         Pair(summary, "套餐 / 类型", provider.Tier);
         Pair(summary, "客户端", provider.IsRunning ? $"运行中 · {provider.Sessions} 个根进程" : "未运行");
         if (!string.IsNullOrWhiteSpace(provider.Detail) && provider.DesktopTokens is null)
-            summary.Children.Add(InsightUi.Text(provider.Detail));
+            summary.Children.Add(InsightUi.Text(provider.CpaBill?.Detail(unit) ?? provider.Detail));
         if (provider.ModelCount is { } count) Pair(summary, "已加载模型", count.ToString("N0"));
         foreach (var row in metadata.Rows) Pair(summary, row.Label, row.Value);
 
@@ -221,26 +222,8 @@ public sealed class ProviderDetailPanel : Wpf.UserControl
             var label = InsightUi.Text(quota.Label, true);
             label.TextAlignment = TextAlignment.Center;
             column.Children.Add(label);
-            var ring = new Wpf.Grid { Width = 76, Height = 76, Margin = new Thickness(0, 3, 0, 4) };
-            ring.Children.Add(new Shapes.Ellipse { Stroke = Brush("TrackBrush"), StrokeThickness = 7, Margin = new Thickness(.5) });
-            if (!stale && pct >= 100) ring.Children.Add(new Shapes.Ellipse { Stroke = color, StrokeThickness = 7, Margin = new Thickness(.5) });
-            else if (!stale)
-            {
-                var angle = Math.Max(.004, pct / 100d) * Math.PI * 2;
-                var figure = new Media.PathFigure { StartPoint = new Point(38, 4), IsClosed = false };
-                figure.Segments.Add(new Media.ArcSegment(new Point(38 + 34 * Math.Sin(angle), 38 - 34 * Math.Cos(angle)),
-                    new Size(34, 34), 0, pct > 50, Media.SweepDirection.Clockwise, true));
-                ring.Children.Add(new Shapes.Path { Data = new Media.PathGeometry([figure]), Stroke = color, StrokeThickness = 7,
-                    StrokeStartLineCap = Media.PenLineCap.Round, StrokeEndLineCap = Media.PenLineCap.Round });
-            }
-            var value = InsightUi.Text(stale ? "—" : $"{pct}%", true);
-            value.FontFamily = (Media.FontFamily)System.Windows.Application.Current.FindResource("DisplayFontFamily");
-            value.FontSize = 19;
-            value.Foreground = stale ? Brush("TextMutedBrush") : used > 80 ? color : Brush("TextPrimaryBrush");
-            value.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
-            value.VerticalAlignment = VerticalAlignment.Center;
-            value.Margin = new Thickness(0);
-            ring.Children.Add(value);
+            var ring = QuotaDial(stale ? 0 : pct, stale ? "—" : $"{pct}%", color,
+                stale ? Brush("TextMutedBrush") : used > 80 ? color : Brush("TextPrimaryBrush"));
             ring.ToolTip = $"{quota.Label}\n{trust}\n上次回报已用 {w.UsedPercent}%\n采集 {w.CapturedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "未知"}\n{w.ResetDescription(now)} · {w.ResetsAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "未知"}";
             column.Children.Add(ring);
             foreach (var line in new[] { trust, w.ResetDescription(now),
@@ -254,6 +237,51 @@ public sealed class ProviderDetailPanel : Wpf.UserControl
             grid.Children.Add(column);
         }
         section.Children.Add(grid);
+    }
+
+    internal static Wpf.WrapPanel BillingRings(IEnumerable<BillingMeter> meters)
+    {
+        var group = new Wpf.WrapPanel { HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
+        foreach (var meter in meters)
+        {
+            var column = new Wpf.StackPanel { Margin = new Thickness(4, 3, 4, 6) };
+            var label = InsightUi.Text(meter.Label, true);
+            label.TextAlignment = TextAlignment.Center;
+            column.Children.Add(label);
+            var color = QuotaVisuals.BrushForPercent((int)Math.Min(100, meter.UsedPercent));
+            var dial = QuotaDial(meter.RemainingPercent, meter.RemainingText, color,
+                meter.UsedPercent > 80 ? color : Brush("TextPrimaryBrush"));
+            dial.ToolTip = $"{meter.Label} · 余 {meter.RemainingText}\n{meter.SpentUsd:0.00####} / {meter.LimitUsd:0.00####} USD";
+            System.Windows.Automation.AutomationProperties.SetName(dial, $"{meter.Label} · 余 {meter.RemainingText}");
+            column.Children.Add(dial);
+            group.Children.Add(column);
+        }
+        return group;
+    }
+
+    private static Wpf.Grid QuotaDial(double pct, string text, Media.Brush color, Media.Brush textColor)
+    {
+        var ring = new Wpf.Grid { Width = 76, Height = 76, Margin = new Thickness(0, 3, 0, 4) };
+        ring.Children.Add(new Shapes.Ellipse { Stroke = Brush("TrackBrush"), StrokeThickness = 7, Margin = new Thickness(.5) });
+        if (pct >= 100) ring.Children.Add(new Shapes.Ellipse { Stroke = color, StrokeThickness = 7, Margin = new Thickness(.5) });
+        else if (pct > 0)
+        {
+            var angle = pct / 100d * Math.PI * 2;
+            var figure = new Media.PathFigure { StartPoint = new Point(38, 4), IsClosed = false };
+            figure.Segments.Add(new Media.ArcSegment(new Point(38 + 34 * Math.Sin(angle), 38 - 34 * Math.Cos(angle)),
+                new Size(34, 34), 0, pct > 50, Media.SweepDirection.Clockwise, true));
+            ring.Children.Add(new Shapes.Path { Data = new Media.PathGeometry([figure]), Stroke = color, StrokeThickness = 7,
+                StrokeStartLineCap = Media.PenLineCap.Round, StrokeEndLineCap = Media.PenLineCap.Round });
+        }
+        var value = InsightUi.Text(text, true);
+        value.FontFamily = (Media.FontFamily)System.Windows.Application.Current.FindResource("DisplayFontFamily");
+        value.FontSize = text.Length > 4 ? 15 : 19;
+        value.Foreground = textColor;
+        value.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+        value.VerticalAlignment = VerticalAlignment.Center;
+        value.Margin = new Thickness(0);
+        ring.Children.Add(value);
+        return ring;
     }
 
     private Wpf.StackPanel Section(string title)

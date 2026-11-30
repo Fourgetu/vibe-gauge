@@ -491,7 +491,9 @@ public sealed record QuotaRow(string Label, double Percent, string PercentText, 
             burn is null ? "" : $"预计重置前 {burn.ProjectedPercent}% · {burn.Basis}", burn?.ProjectedPercent >= 100, secondary);
     }
 
-    private static string ToneFor(int percent) => percent >= 100 ? "Danger" : percent >= 80 ? "Warning" : "Good";
+    public static QuotaRow FromBilling(BillingMeter meter) => new(meter.Label, meter.RemainingPercent, "余 " + meter.RemainingText,
+        $"{meter.SpentUsd:0.00####} / {meter.LimitUsd:0.00####} USD", ToneFor(meter.UsedPercent), "官方回报", "");
+    private static string ToneFor(double percent) => percent >= 100 ? "Danger" : percent >= 80 ? "Warning" : "Good";
 }
 
 public sealed record PlatformRow(
@@ -540,6 +542,8 @@ public sealed record PlatformRow(
     public bool HasTrustNote => TrustSummary.Length > 0;
     public static PlatformRow From(PlatformStatus value, ActivityProfile? profile = null, TokenUnit unit = TokenUnit.Chinese)
     {
+        if (value.CpaBill is { } bill)
+            value = value with { Detail = bill.Detail(unit, includeMonth: false), CompactDetail = bill.Compact(unit) };
         if (value.DesktopTokens is { } desktopTokens)
         {
             var display = desktopTokens.Format(unit);
@@ -579,7 +583,8 @@ public sealed record PlatformRow(
         var secondaryWeekly = QuotaRow.Create(ag ? "Claude/GPT 周" : value.SecondaryPoolName.Length > 0 ? $"{value.SecondaryPoolName} W" : "第二池 W", value.SecondaryWeekly, secondary: true, remaining: ag);
         var monthly = QuotaRow.Create("M", value.Monthly, profile);
         var daily = QuotaRow.Create("D", value.Daily, profile);
-        var quotas = new[] { five, daily, weekly, secondaryFive, secondaryWeekly, monthly }.Where(x => x is not null).Select(x => x!).ToArray();
+        var quotas = value.BillingMeters is { } meters ? meters.Where(q => !q.DetailOnly).Select(QuotaRow.FromBilling).ToArray() :
+            new[] { five, daily, weekly, secondaryFive, secondaryWeekly, monthly }.Where(x => x is not null).Select(x => x!).ToArray();
         return new(
             value.Name, value.Tier.Length == 0 ? "未知" : value.Tier, runtime, session, detail, tone,
             quotas, quotas.Length > 0, quotas.Length == 0,

@@ -22,11 +22,24 @@ public sealed class RemoteApiUsagePanel : Wpf.UserControl
         Visibility = last.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         var expanded = body.Children.OfType<Wpf.Border>().Select(x => x.Child).OfType<Wpf.StackPanel>()
             .SelectMany(x => x.Children.OfType<Wpf.Expander>()).Where(x => x.IsExpanded).Select(x => x.Tag).ToHashSet();
+        var openBills = body.Children.OfType<Wpf.Expander>().Where(x => x.IsExpanded).Select(x => x.Tag).ToHashSet();
         body.Children.Clear();
         foreach (var provider in last.Where(p => p.Tier == CpaBilling.Kind))
         {
             body.Children.Add(InsightUi.Text("CPA Key Billing · " + provider.Name, true));
-            body.Children.Add(InsightUi.Text(provider.Detail));
+            InsightUi.BillingProgress(body, provider.BillingMeters?.Where(q => !q.DetailOnly));
+            body.Children.Add(InsightUi.Text(provider.CpaBill?.Detail(unit, includeMonth: false) ?? provider.Detail));
+            if (provider.CpaBill is { } bill && (bill.MonthlyQuota.Length > 0 || provider.BillingMeters is { Count: > 0 }))
+            {
+                var detail = new Wpf.StackPanel();
+                if (provider.BillingMeters is { Count: > 0 } meters)
+                {
+                    detail.Children.Add(InsightUi.Text("剩余额度", true));
+                    detail.Children.Add(ProviderDetailPanel.BillingRings(meters));
+                }
+                if (bill.MonthlyQuota.Length > 0) detail.Children.Add(InsightUi.Text(bill.MonthlyQuota));
+                body.Children.Add(new Wpf.Expander { Header = "账单详情", Tag = provider.Name, Content = detail, IsExpanded = openBills.Contains(provider.Name) });
+            }
         }
         if (!last.Any(p => p.Tier == CodexProxyRsParser.Kind))
         {

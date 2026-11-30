@@ -65,7 +65,51 @@ internal static class RemoteApiUsagePanelChecks
             Assert.Contains("今日 30 Token", Text(panel));
             Assert.DoesNotContain("Codex Proxy RS", Text(panel));
             Assert.Empty(Elements<Button>(panel));
+            Assert.Empty(Elements<ProgressBar>(panel));
+            bill = bill with { BillingMeters = [new("日额度", 9.86m, 200), new("周额度", 6, 5)] };
+            var card = VibeGauge.Windows.ViewModels.PlatformRow.From(bill);
+            Assert.True(card.ShowQuotaMeters);
+            Assert.Equal(new[] { "余 95.07%", "余 0%" }, card.PrimaryQuotas.Select(q => q.PercentText));
+            panel.Update([bill], TokenUnit.International); Layout(window);
+            Assert.Contains("余 95.07%", Text(panel)); Assert.Contains("余 0%", Text(panel));
+            Assert.Collection(Elements<ProgressBar>(panel), day => Assert.Equal(95.07, day.Value, 5),
+                week => Assert.Equal(0d, week.Value));
             panel.Update([], TokenUnit.International); Assert.Equal(Visibility.Collapsed, panel.Visibility);
+            using var sampleJson = System.Text.Json.JsonDocument.Parse("""
+                {"range":"today","summary_range":"selected","summary":{"tokens":8054132,"requests":88,"cost_usd":11.203495},
+                "quota":{"windows":true,"daily_spent_usd":9.86,"daily_limit_usd":200,"weekly_spent_usd":9.86,"weekly_limit_usd":500,"monthly_spent_usd":9.86,"monthly_limit_usd":2000}}
+                """);
+            var sample = CpaBilling.Parse("Test bill", sampleJson.RootElement);
+            panel.Update([sample], TokenUnit.International); Layout(window);
+            Assert.Contains("8.05 M Token", Text(panel));
+            Assert.DoesNotContain("月额度", Text(panel));
+            Assert.Single(Elements<Expander>(panel)).IsExpanded = true; Layout(window);
+            Assert.Contains("月额度", Text(panel));
+            panel.Update([sample], TokenUnit.Chinese); Layout(window);
+            Assert.Contains("805.4 万 Token", Text(panel));
+            Assert.Contains("99.51%", Text(panel));
+            var intl = VibeGauge.Windows.ViewModels.PlatformRow.From(sample, unit: TokenUnit.International);
+            Assert.Contains("8.05 M Token", intl.DisplayDetail);
+            Assert.DoesNotContain("月额度", intl.FullTooltip);
+            var plans = new PlansPanel { DataContext = new { Platforms = new[] { VibeGauge.Windows.ViewModels.PlatformRow.From(sample) } } };
+            window.Width = 380; window.Height = 420; window.SizeToContent = SizeToContent.Manual;
+            window.Content = plans; Layout(window);
+            var tile = Assert.Single(Elements<Button>(plans), b => b.DataContext is VibeGauge.Windows.ViewModels.PlatformRow);
+            Assert.Equal(2, Elements<ProgressBar>(tile).Count(b => b.IsVisible && b.ActualWidth > 0));
+            foreach (var pct in new[] { "余 95.07%", "余 98.03%", "805.4 万 Token" }) Assert.Contains(pct, Text(tile));
+            Assert.DoesNotContain("月额度", Text(tile));
+            Assert.DoesNotContain("99.51%", Text(tile));
+            Capture(tile, "cpa-card.png");
+            var detail = new ProviderDetailPanel();
+            window.Content = detail;
+            detail.Update(sample, new DashboardSnapshot(start, new(50, 8, 16, 0, 1, 100, 500, 0),
+                ProcessReport.Empty, [sample], UsageSummary.Empty, ApiUsageSummary.Empty), new AppPaths(), TokenUnit.International);
+            Layout(window);
+            var dials = Assert.Single(Elements<WrapPanel>(detail), p => p.Children.Count == 3);
+            Assert.Empty(Elements<ProgressBar>(dials));
+            Assert.Equal(3, Elements<System.Windows.Shapes.Ellipse>(dials).Count());
+            foreach (var pct in new[] { "95.07%", "98.03%", "99.51%" }) Assert.Contains(pct, Text(dials));
+            Capture(detail, "cpa-detail.png");
         }
         finally { window.Close(); UiLocalization.SetLanguage("zh"); }
     }
@@ -85,9 +129,13 @@ internal static class RemoteApiUsagePanelChecks
     {
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth), (int)Math.Ceiling(element.ActualHeight), 96, 96, PixelFormats.Pbgra32);
         var backdrop = new DrawingVisual();
-        using (var drawing = backdrop.RenderOpen()) drawing.DrawRectangle((Brush)Application.Current.FindResource("WindowBrush"), null,
-            new Rect(0, 0, element.ActualWidth, element.ActualHeight));
-        bitmap.Render(backdrop); bitmap.Render(element);
+        var bounds = new Rect(element.RenderSize);
+        using (var drawing = backdrop.RenderOpen())
+        {
+            drawing.DrawRectangle((Brush)Application.Current.FindResource("WindowBrush"), null, bounds);
+            drawing.DrawRectangle(new VisualBrush(element), null, bounds);
+        }
+        bitmap.Render(backdrop);
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         var folder = Path.Combine(AppContext.BaseDirectory, "remote-captures"); Directory.CreateDirectory(folder);
         using var file = File.Create(Path.Combine(folder, name)); encoder.Save(file);
