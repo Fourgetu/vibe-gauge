@@ -10,6 +10,10 @@ on:
         description: Existing version tag to build and publish
         required: true
         type: string
+      intel_runner:
+        description: Use the Intel macOS runner when ARM runners are unavailable
+        type: boolean
+        default: false
 
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
@@ -19,7 +23,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: ${{ inputs.intel_runner && 'macos-15-intel' || 'macos-15' }}
     permissions:
       contents: write
 
