@@ -9,7 +9,8 @@ namespace VibeGauge.Windows.Services;
 public sealed record UsageKeyIdentity(string Host, string Fingerprint, string Label = "", string Backend = "")
 {
     public bool IsCodexProxyRs => Backend == CodexProxyRsParser.Kind;
-    internal string StorageHost => IsCodexProxyRs ? "cpr|" + Host : Host;
+    public bool IsCpa => Backend == CpaBilling.Kind;
+    internal string StorageHost => IsCpa ? "cpa|" + Host : IsCodexProxyRs ? "cpr|" + Host : Host;
     public bool IsCustom => Host.Contains("://", StringComparison.Ordinal);
     public string DisplayName => IsCustom ? (Label.Length > 0 ? Label : new Uri(Host).Authority) : Host;
 }
@@ -27,6 +28,11 @@ public static class UsageKeyVault
 
     public static UsageKeyIdentity SaveCustom(string endpoint, string key, string label) =>
         Store(Sub2ApiEndpoint.Normalize(endpoint), key, label.Trim());
+    public static UsageKeyIdentity SaveCpa(string link, string label)
+    {
+        var (endpoint, token) = CpaBilling.SplitLink(link);
+        return Store(endpoint, token, label.Trim(), CpaBilling.Kind);
+    }
     public static UsageKeyIdentity SaveCodexProxyRs(string endpoint, string key, string label) =>
         Store(CodexProxyRsEndpoint.Normalize(endpoint), key, label.Trim(), CodexProxyRsParser.Kind);
 
@@ -85,6 +91,9 @@ public static class UsageKeyVault
                     {
                         if (parts[0].StartsWith("cpr|", StringComparison.Ordinal) && CodexProxyRsEndpoint.Normalize(parts[0][4..]) == parts[0][4..])
                             result.Add(new(parts[0][4..], parts[1], item.Comment is { Length: <= 40 } cprLabel && !cprLabel.Any(char.IsControl) ? cprLabel : "", CodexProxyRsParser.Kind));
+                        else if (parts[0].StartsWith("cpa|", StringComparison.Ordinal) &&
+                            CpaBilling.SplitLink(parts[0][4..] + "?token=validate").Endpoint == parts[0][4..])
+                            result.Add(new(parts[0][4..], parts[1], item.Comment ?? "", CpaBilling.Kind));
                         else if (Sub2ApiEndpoint.Normalize(parts[0]) == parts[0])
                             result.Add(new(parts[0], parts[1], item.Comment is { Length: <= 40 } label && !label.Any(char.IsControl) ? label : ""));
                     }

@@ -10,43 +10,59 @@ public sealed class OfficialSources(AppPaths paths) : IDisposable
 {
     private readonly Dictionary<UsageKeyIdentity, CodexProxyRsClient> cprClients = [];
     private readonly CancellationTokenSource lifetime = new();
-    private int generation, pendingGeneration;
+    internal static readonly TimeSpan CpaInterval = TimeSpan.FromMinutes(1);
+    internal static readonly TimeSpan OtherInterval = TimeSpan.FromMinutes(3);
+    private readonly PollGroup cpa = new(CpaInterval), other = new(OtherInterval);
     private bool disposed;
     private static readonly HttpClient Client = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
     { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 512 * 1024 };
-    private Task<IReadOnlyList<PlatformStatus>>? pending;
-    private IReadOnlyList<PlatformStatus> cached = [];
-    private DateTimeOffset refreshed;
-    private bool force;
-    public void Invalidate() { generation++; force = true; cached = []; }
+    internal sealed class PollGroup(TimeSpan interval)
+    {
+        private IReadOnlyList<PlatformStatus> cached = [];
+        internal Task<IReadOnlyList<PlatformStatus>>? Pending { get; private set; }
+        private DateTimeOffset next;
+        internal void Invalidate() { next = default; cached = []; }
+
+        internal IReadOnlyList<PlatformStatus> Scan(DateTimeOffset now, Func<Task<IReadOnlyList<PlatformStatus>>> start)
+        {
+            if (Pending is { IsCompleted: true } completed)
+            {
+                if (completed.IsCompletedSuccessfully && next != default) cached = completed.Result;
+                Pending = null;
+            }
+            if (Pending is null && now >= next)
+            {
+                next = now + interval;
+                Pending = start();
+            }
+            return cached;
+        }
+    }
+    public void Invalidate() { cpa.Invalidate(); other.Invalidate(); }
 
     public IReadOnlyList<PlatformStatus> Scan()
     {
         if (disposed) return [];
-        if (pending is { IsCompleted: true })
-        {
-            if (pending.IsCompletedSuccessfully && pendingGeneration == generation) cached = pending.Result;
-            pending = null;
-            refreshed = DateTimeOffset.Now;
-        }
-        if (pending is null && (force || DateTimeOffset.Now - refreshed >= TimeSpan.FromMinutes(3)))
-        { force = false; pendingGeneration = generation; pending = Task.Run(Refresh); }
-        return cached;
+        var now = DateTimeOffset.UtcNow;
+        var standard = other.Scan(now, () => Task.Run(() => Refresh(false)));
+        var bills = cpa.Scan(now, () => Task.Run(() => Refresh(true)));
+        return bills.Count == 0 ? standard : [.. standard, .. bills];
     }
 
-    private async Task<IReadOnlyList<PlatformStatus>> Refresh()
+    private async Task<IReadOnlyList<PlatformStatus>> Refresh(bool cpaOnly)
     {
         if (paths.Home != new AppPaths().Home) return [];
         var tasks = new List<Task<PlatformStatus>>();
         // Isolated diagnostic fixtures never touch the real user's Credential Manager.
-        if (paths.Home == new AppPaths().Home)
-            try
-            {
-                var keys = UsageKeyVault.List();
+        try
+        {
+            var keys = UsageKeyVault.List().Where(k => k.IsCpa == cpaOnly).ToArray();
+            if (!cpaOnly)
                 foreach (var removed in cprClients.Keys.Except(keys).ToArray()) { cprClients[removed].Dispose(); cprClients.Remove(removed); }
-                tasks.AddRange(keys.Select(ProbeKey));
-            }
-            catch (System.ComponentModel.Win32Exception) { }
+            tasks.AddRange(keys.Select(ProbeKey));
+        }
+        catch (System.ComponentModel.Win32Exception) { }
+        if (cpaOnly) return await Task.WhenAll(tasks);
         foreach (var (name, title, arguments) in new[]
         {
             ("arkcli", "火山方舟 Coding Plan", new[] { "usage", "plan", "--product", "coding-plan", "--format", "json" }),
@@ -61,6 +77,12 @@ public sealed class OfficialSources(AppPaths paths) : IDisposable
 
     private async Task<PlatformStatus> ProbeKey(UsageKeyIdentity identity)
     {
+        if (identity.IsCpa)
+        {
+            var name = identity.DisplayName + " · " + identity.Fingerprint;
+            try { return await ProbeCpa(identity.Host, UsageKeyVault.Read(identity), name, lifetime.Token); }
+            catch (System.ComponentModel.Win32Exception) { return CpaBilling.Failure(name, "无法读取账单凭据，请重新登记"); }
+        }
         if (identity.IsCodexProxyRs)
         {
             var cprTitle = identity.DisplayName + " · " + identity.Fingerprint;
@@ -119,8 +141,21 @@ public sealed class OfficialSources(AppPaths paths) : IDisposable
         disposed = true;
         lifetime.Cancel();
         // Refresh owns the client dictionary until its last await completes.
-        var current = pending ?? Task.FromResult<IReadOnlyList<PlatformStatus>>([]);
+        var current = Task.WhenAll((Task?)cpa.Pending ?? Task.CompletedTask, (Task?)other.Pending ?? Task.CompletedTask);
         _ = current.ContinueWith(_ => { foreach (var client in cprClients.Values) client.Dispose(); lifetime.Dispose(); }, TaskScheduler.Default);
+    }
+
+    internal static async Task<PlatformStatus> ProbeCpa(string endpoint, string token, string title, CancellationToken cancellation)
+    {
+        try
+        {
+            using var response = await Client.GetAsync(endpoint + "?data=1&range=today&page_size=1&token=" + Uri.EscapeDataString(token), cancellation);
+            if (!response.IsSuccessStatusCode) return CpaBilling.Failure(title, $"账单查询失败（HTTP {(int)response.StatusCode}）");
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(cancellation));
+            return CpaBilling.Parse(title, doc.RootElement);
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException)
+        { return CpaBilling.Failure(title, "无法读取 CPA 账单，请检查分享链接和网络"); }
     }
 
     private async Task<PlatformStatus> ProbeCli(string executable, string title, string[] arguments)

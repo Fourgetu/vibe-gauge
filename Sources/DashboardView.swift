@@ -906,6 +906,8 @@ public struct DashboardView: View {
 
     private var apiSection: some View {
         VStack(alignment: .leading, spacing: 8) {
+            CPABillingView()
+            Divider().opacity(0.35)
             HStack {
                 Text(L("API Key 调用", "API key calls"))
                     .font(.system(size: 11, weight: .bold))

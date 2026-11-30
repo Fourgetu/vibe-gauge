@@ -106,6 +106,12 @@ internal static class UsagePanelChecks
             Assert.Equal(Visibility.Visible, Named<StackPanel>(panel, "UsageCustomFields").Visibility);
             Assert.Equal(Visibility.Visible, Named<Button>(panel, "UsageTest").Visibility);
             Assert.Contains(Logical<TextBlock>(panel), x => x.Text.Contains("无需管理员密码"));
+            secret.Password = "fixture-only";
+            host.SelectedItem = "CPA Key Billing";
+            Assert.Empty(secret.Password);
+            Assert.Equal(Visibility.Collapsed, Named<TextBox>(panel, "UsageEndpoint").Visibility);
+            Assert.Equal(Visibility.Visible, Named<Button>(panel, "UsageTest").Visibility);
+            Assert.Contains(Logical<TextBlock>(panel), x => x.Text == "账单分享链接");
         }
     }
     private static void Layout(FrameworkElement element)

@@ -21,12 +21,12 @@
 
 ## 下载与安装
 
-当前正式版：**v1.6.20**。
+当前正式版：**v1.6.21**。
 
 | 下载方式 | 文件与用途 |
 | --- | --- |
-| [Windows 安装版](https://github.com/Fourgetu/vibe-gauge/releases/download/v1.6.20/VibeGauge-Setup-v1.6.20.exe) | 当前用户安装包，适合日常使用 |
-| [Windows 免安装版](https://github.com/Fourgetu/vibe-gauge/releases/download/v1.6.20/VibeGauge-Windows-x64-v1.6.20.zip) | 解压后运行，适合便携使用 |
+| [Windows 安装版](https://github.com/Fourgetu/vibe-gauge/releases/download/v1.6.21/VibeGauge-Setup-v1.6.21.exe) | 当前用户安装包，适合日常使用 |
+| [Windows 免安装版](https://github.com/Fourgetu/vibe-gauge/releases/download/v1.6.21/VibeGauge-Windows-x64-v1.6.21.zip) | 解压后运行，适合便携使用 |
 | [正式版发布页](https://github.com/Fourgetu/vibe-gauge/releases/latest) | 更新说明、全部附件及 SHA-256 校验文件 |
 
 安装版和免安装版均自带运行时，**使用时无需另装 .NET 或 Python**。安装包尚未代码签名，Windows 可能显示 SmartScreen 或未知发布者提示。
@@ -186,6 +186,7 @@ Codex 本地累计包含已记录的账号与 API 模式历史，不代表当前
 | 连接 Claude / Gemini 额度 | 在系统设置中启用对应状态栏桥接，按提示重新启动相关客户端会话 |
 | 查询官方或 sub2api 额度 | API 页底部“额度监控 · API 密钥”，选择来源、填写密钥并保存；自定义站点还需填写地址 |
 | 查询 Codex Proxy RS | 同一入口选择“Codex Proxy RS”，填写部署地址与客户端密钥，先测试再保存 |
+| 查询 CPA 账单 | 同一入口选择“CPA Key Billing”，粘贴完整分享链接。账单独立于本地统计；macOS 也可在 API 页接入。 |
 | 接入本机或软路由控制器 | 系统 → 详细设置 → 网络诊断，填写地址和密钥；软路由需启用局域网选项 |
 | 启用费用估算 | 系统 → 详细设置 → API 成本与套餐，导入公开价格或编辑自己的价格表 |
 | 使用 API 记账代理 | 在 API 页启动代理，并把客户端请求地址改为对应的本机代理地址 |
@@ -211,6 +212,7 @@ $env:OPENAI_BASE_URL = "http://127.0.0.1:18790/https://api.deepseek.com/v1"
 | 网络流量速率 | 网络页可见时约每 1 秒轻量更新 |
 | Codex 官方额度 | 约每 60 秒；依赖可用的官方客户端和当前账号登录状态 |
 | 登记的官方、自定义站点及 Codex Proxy RS | 约每 3 分钟 |
+| CPA Key Billing 账单 | 约每分钟；macOS 仅在 API 页面打开时刷新 |
 | OpenAI 官方服务状态 | 网络页可见时约每 3 分钟，也可手动刷新 |
 | 完整网络诊断 | 启用自动诊断后约每 5 分钟，也可手动刷新 |
 | Claude / Gemini 桥接额度 | 由对应客户端状态栏更新后，再由 VibeGauge 读取 |
@@ -278,7 +280,7 @@ Windows 主程序、核心解析和代理代码位于 `windows/src`，自动化�
 
 | 主题 | 文档 |
 | --- | --- |
-| 当前正式版 | [v1.6.20 更新说明](docs/releases/v1.6.20.md) |
+| 当前正式版 | [v1.6.21 更新说明](docs/releases/v1.6.21.md) |
 | Codex Proxy RS | [配置、统计范围与排查](docs/windows-codex-proxy-rs.md) |
 | 软路由与控制器密钥 | [控制器接入说明](docs/windows-router-controller-2026-09-30.md) |
 | 统计与独立智能体用量 | [统计页说明](docs/windows-statistics-agents-2026-09-30.md) |

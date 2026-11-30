@@ -13,7 +13,7 @@ public sealed class RemoteApiUsagePanel : Wpf.UserControl
     public RemoteApiUsagePanel() { Content = body; Visibility = Visibility.Collapsed; }
     public void Update(IEnumerable<PlatformStatus> platforms, TokenUnit unit)
     {
-        var values = platforms.Where(x => x.Tier == CodexProxyRsParser.Kind).ToArray();
+        var values = platforms.Where(x => x.Tier is CodexProxyRsParser.Kind or CpaBilling.Kind).ToArray();
         if (last.SequenceEqual(values) && this.unit == unit) return;
         last = values; this.unit = unit; Render();
     }
@@ -23,6 +23,16 @@ public sealed class RemoteApiUsagePanel : Wpf.UserControl
         var expanded = body.Children.OfType<Wpf.Border>().Select(x => x.Child).OfType<Wpf.StackPanel>()
             .SelectMany(x => x.Children.OfType<Wpf.Expander>()).Where(x => x.IsExpanded).Select(x => x.Tag).ToHashSet();
         body.Children.Clear();
+        foreach (var provider in last.Where(p => p.Tier == CpaBilling.Kind))
+        {
+            body.Children.Add(InsightUi.Text("CPA Key Billing · " + provider.Name, true));
+            body.Children.Add(InsightUi.Text(provider.Detail));
+        }
+        if (!last.Any(p => p.Tier == CodexProxyRsParser.Kind))
+        {
+            if (IsLoaded) UiLocalization.RefreshTree(body);
+            return;
+        }
         body.Children.Add(InsightUi.Text("Codex Proxy RS · 服务端统计", true));
         body.Children.Add(InsightUi.Text("独立统计当前 Key 的全部设备调用；不与本地代理或 Codex 日志相加。"));
         var controlsRow = new Wpf.StackPanel { Orientation = Wpf.Orientation.Horizontal };
@@ -44,7 +54,7 @@ public sealed class RemoteApiUsagePanel : Wpf.UserControl
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
             Margin = new Thickness(0, 2, 0, 6)
         });
-        foreach (var provider in last)
+        foreach (var provider in last.Where(p => p.Tier == CodexProxyRsParser.Kind))
         {
             var section = new Wpf.StackPanel();
             var card = new Wpf.Border { Style = (Style)FindResource("CardStyle"), Child = section, Margin = new Thickness(0, 3, 0, 6) };

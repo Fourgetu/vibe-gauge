@@ -60,6 +60,11 @@ internal static class RemoteApiUsagePanelChecks
             panel.Update([provider with { DataState = ProviderDataState.ReadFailed, Detail = "站点响应超时，请稍后重试",
                 RemoteUsage = report with { Note = "查询失败，以下为旧数据：站点响应超时，请稍后重试" } }], TokenUnit.International);
             Layout(window); Assert.Contains("以下为旧数据", Text(panel)); Assert.Contains("已同步历史范围", Text(panel));
+            var bill = new PlatformStatus("Test bill", CpaBilling.Kind, false, 0, ProviderDataState.Available, "今日 30 Token · 2 次请求");
+            panel.Update([bill], TokenUnit.International); Layout(window);
+            Assert.Contains("今日 30 Token", Text(panel));
+            Assert.DoesNotContain("Codex Proxy RS", Text(panel));
+            Assert.Empty(Elements<Button>(panel));
             panel.Update([], TokenUnit.International); Assert.Equal(Visibility.Collapsed, panel.Visibility);
         }
         finally { window.Close(); UiLocalization.SetLanguage("zh"); }
